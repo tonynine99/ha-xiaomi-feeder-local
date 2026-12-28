@@ -25,15 +25,15 @@ from .const import (
     PROP_DISPENSE_PROGRESS,
     PROP_EATEN_FOOD,
     PROP_FOOD_LEVEL,
-    PROP_FOOD_LEVEL_STATUS,
-    PROP_HARDWARE_SCHEDULE,
     PROP_INTAKE_DIFF,
     PROP_MAX_SCHEDULE_ENTRIES,
     PROP_PLAN_PROGRESS,
+    PROP_SCHEDULE_ENABLED,
     PROP_SCHEDULE_PROGRESS,
     PROP_TARGET_PORTIONS,
 )
 from .coordinator import FeederSnapshot, XiaomiFeederCoordinator
+
 
 @dataclass(frozen=True, kw_only=True)
 class FeederSensorDescription(SensorEntityDescription):
@@ -43,7 +43,16 @@ class FeederSensorDescription(SensorEntityDescription):
     coord_fn: Callable[[XiaomiFeederCoordinator, FeederSnapshot], Any] | None = None
     hide_if_constant_zero: bool = False
 
+
+def _format_schedule_with_state(snap: FeederSnapshot) -> str:
+    raw_en = snap.values.get(PROP_SCHEDULE_ENABLED)
+    is_active = bool(int(raw_en) if isinstance(raw_en, int) else raw_en)
+    prefix = "[Active] " if is_active else "[Disabled] "
+    return f"{prefix}{snap.parsed_schedule.summary()}"
+
+
 SENSORS: tuple[FeederSensorDescription, ...] = (
+    # Real Hardware Readings
     FeederSensorDescription(
         key="bowl_weight",
         name="Bowl Weight",
@@ -51,6 +60,12 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfMass.GRAMS,
         device_class=SensorDeviceClass.WEIGHT,
         state_class=SensorStateClass.MEASUREMENT,
+    ),
+    FeederSensorDescription(
+        key="bowl_status",
+        name="Bowl Status",
+        coord_fn=lambda _c, snap: snap.analytics.bowl_status,
+        icon="mdi:bowl-mix",
     ),
     FeederSensorDescription(
         key="eaten_food",
@@ -78,12 +93,6 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         name="Food Left Level",
         prop=PROP_FOOD_LEVEL,
         icon="mdi:silo",
-    ),
-    FeederSensorDescription(
-        key="food_level_status",
-        name="Food Level Status",
-        prop=PROP_FOOD_LEVEL_STATUS,
-        icon="mdi:information-outline",
     ),
     FeederSensorDescription(
         key="target_portions",
@@ -115,15 +124,8 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
     FeederSensorDescription(
         key="hardware_schedule_parsed",
         name="Hardware Schedule",
-        coord_fn=lambda _c, snap: snap.parsed_schedule.summary(),
+        coord_fn=lambda _c, snap: _format_schedule_with_state(snap),
         icon="mdi:calendar-text",
-    ),
-    FeederSensorDescription(
-        key="hardware_schedule_raw",
-        name="Hardware Schedule Raw",
-        prop=PROP_HARDWARE_SCHEDULE,
-        entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:code-json",
     ),
     FeederSensorDescription(
         key="max_schedule_entries",
@@ -158,6 +160,7 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         hide_if_constant_zero=True,
         icon="mdi:calendar-range",
     ),
+    # Software-Derived Analytics & Safety Telemetry
     FeederSensorDescription(
         key="portions_today",
         name="Portions Dispensed Today",
@@ -179,6 +182,14 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         state_class=SensorStateClass.TOTAL_INCREASING,
         coord_fn=lambda _c, snap: snap.analytics.meals_today,
         icon="mdi:silverware-fork-knife",
+    ),
+    FeederSensorDescription(
+        key="minutes_since_last_meal",
+        name="Minutes Since Last Meal",
+        native_unit_of_measurement=UnitOfTime.MINUTES,
+        state_class=SensorStateClass.MEASUREMENT,
+        coord_fn=lambda _c, snap: snap.analytics.minutes_since_last_meal,
+        icon="mdi:clock-alert-outline",
     ),
     FeederSensorDescription(
         key="average_portion_weight",
