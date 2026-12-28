@@ -18,11 +18,13 @@ from .const import (
 )
 from .coordinator import FeederSnapshot, XiaomiFeederCoordinator
 
+
 @dataclass(frozen=True, kw_only=True)
 class FeederHwNumberDescription(NumberEntityDescription):
     """Describe a writable hardware number property."""
 
     prop: tuple[int, int]
+
 
 HW_NUMBERS: tuple[FeederHwNumberDescription, ...] = (
     FeederHwNumberDescription(
@@ -60,6 +62,7 @@ HW_NUMBERS: tuple[FeederHwNumberDescription, ...] = (
         icon="mdi:calendar-refresh",
     ),
 )
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -116,9 +119,11 @@ async def async_setup_entry(
                 icon="mdi:scale-balance",
                 attr_name="grams_per_portion",
             ),
+            FeederHopperCapacityNumber(coordinator),
         ]
     )
     async_add_entities(entities)
+
 
 class FeederHardwareNumber(CoordinatorEntity[FeederSnapshot], NumberEntity):
     """Hardware-backed number entity with readback verification."""
@@ -152,6 +157,7 @@ class FeederHardwareNumber(CoordinatorEntity[FeederSnapshot], NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         siid, piid = self.entity_description.prop
         await self.coordinator.async_set_hw_property(siid, piid, int(round(value)))
+
 
 class FeederSoftwareLimitNumber(CoordinatorEntity[FeederSnapshot], NumberEntity):
     """Software-enforced safety limit persisted in Home Assistant."""
@@ -195,3 +201,31 @@ class FeederSoftwareLimitNumber(CoordinatorEntity[FeederSnapshot], NumberEntity)
         setattr(self.coordinator.analytics.state, self._attr_key, typed_val)
         await self.hass.async_add_executor_job(self.coordinator.analytics.save_state_sync)
         self.async_write_ha_state()
+
+
+class FeederHopperCapacityNumber(CoordinatorEntity[FeederSnapshot], NumberEntity):
+    """Configured total hopper capacity in grams for local inventory estimation."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Hopper Capacity"
+    _attr_native_min_value = 200
+    _attr_native_max_value = 5000
+    _attr_native_step = 50
+    _attr_native_unit_of_measurement = UnitOfMass.GRAMS
+    _attr_mode = NumberMode.BOX
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_icon = "mdi:silo"
+
+    def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.device_uid}_hopper_capacity"
+        self._attr_device_info = coordinator.device_info
+
+    @property
+    def native_value(self) -> float:
+        return float(self.coordinator.analytics.state.hopper_capacity_grams)
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.coordinator.analytics.state.hopper_capacity_grams = int(round(value))
+        await self.hass.async_add_executor_job(self.coordinator.analytics.save_state_sync)
+        await self.coordinator.async_request_refresh()
