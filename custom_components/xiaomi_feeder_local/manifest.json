@@ -1,0 +1,11 @@
+{
+  "domain": "xiaomi_feeder_local",
+  "name": "Xiaomi Smart Pet Food Feeder 2 (Local)",
+  "codeowners": ["@tonynine99"],
+  "config_flow": true,
+  "documentation": "https://github.com",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com",
+  "requirements": ["python-miio>=0.5.12"],
+  "version": "0.1.0"
+}
