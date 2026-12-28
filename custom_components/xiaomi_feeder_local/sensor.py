@@ -22,16 +22,12 @@ from .const import (
     PROP_DAILY_BOWL_FOOD,
     PROP_DESICCANT_DAYS,
     PROP_DESICCANT_REMAINING,
-    PROP_DEVICE_TIMEZONE,
     PROP_DISPENSE_PROGRESS,
     PROP_EATEN_FOOD,
     PROP_FOOD_LEVEL,
     PROP_FOOD_LEVEL_STATUS,
     PROP_HARDWARE_SCHEDULE,
     PROP_INTAKE_DIFF,
-    PROP_LAST_DISPENSED_MEASURE,
-    PROP_LAST_FEEDING_TIME,
-    PROP_LAST_FEEDING_TYPE,
     PROP_MAX_SCHEDULE_ENTRIES,
     PROP_PLAN_PROGRESS,
     PROP_SCHEDULE_PROGRESS,
@@ -39,15 +35,13 @@ from .const import (
 )
 from .coordinator import FeederSnapshot, XiaomiFeederCoordinator
 
-
 @dataclass(frozen=True, kw_only=True)
 class FeederSensorDescription(SensorEntityDescription):
-    """Describe a Read-Only feeder sensor."""
+    """Describe a hardware or software-derived feeder sensor."""
 
     prop: tuple[int, int] | None = None
-    value_fn: Callable[[FeederSnapshot], Any] | None = None
+    coord_fn: Callable[[XiaomiFeederCoordinator, FeederSnapshot], Any] | None = None
     hide_if_constant_zero: bool = False
-
 
 SENSORS: tuple[FeederSensorDescription, ...] = (
     FeederSensorDescription(
@@ -93,28 +87,10 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
     ),
     FeederSensorDescription(
         key="target_portions",
-        name="Target Feeding Measure (PIID 7)",
+        name="Hardware Target Measure (PIID 7)",
         prop=PROP_TARGET_PORTIONS,
         entity_category=EntityCategory.DIAGNOSTIC,
         icon="mdi:numeric",
-    ),
-    FeederSensorDescription(
-        key="last_dispensed_measure",
-        name="Last Dispensed Measure",
-        prop=PROP_LAST_DISPENSED_MEASURE,
-        icon="mdi:food-drumstick",
-    ),
-    FeederSensorDescription(
-        key="last_feeding_type",
-        name="Last Feeding Type",
-        prop=PROP_LAST_FEEDING_TYPE,
-        icon="mdi:tag-outline",
-    ),
-    FeederSensorDescription(
-        key="last_feeding_time",
-        name="Last Feeding Timestamp",
-        prop=PROP_LAST_FEEDING_TIME,
-        icon="mdi:clock-outline",
     ),
     FeederSensorDescription(
         key="dispense_progress",
@@ -137,7 +113,13 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         icon="mdi:calendar-clock",
     ),
     FeederSensorDescription(
-        key="hardware_schedule",
+        key="hardware_schedule_parsed",
+        name="Hardware Schedule",
+        coord_fn=lambda _c, snap: snap.parsed_schedule.summary(),
+        icon="mdi:calendar-text",
+    ),
+    FeederSensorDescription(
+        key="hardware_schedule_raw",
         name="Hardware Schedule Raw",
         prop=PROP_HARDWARE_SCHEDULE,
         entity_category=EntityCategory.DIAGNOSTIC,
@@ -152,10 +134,10 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
     ),
     FeederSensorDescription(
         key="backup_battery",
-        name="Backup Battery Raw (SIID 4)",
+        name="Backup Battery Status (SIID 4)",
         prop=PROP_BACKUP_BATTERY,
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:battery-unknown",
+        icon="mdi:battery-check",
     ),
     FeederSensorDescription(
         key="desiccant_remaining",
@@ -177,11 +159,95 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         icon="mdi:calendar-range",
     ),
     FeederSensorDescription(
-        key="device_timezone",
-        name="Device Timezone",
-        prop=PROP_DEVICE_TIMEZONE,
+        key="portions_today",
+        name="Portions Dispensed Today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        coord_fn=lambda _c, snap: snap.analytics.portions_today,
+        icon="mdi:food-drumstick",
+    ),
+    FeederSensorDescription(
+        key="grams_dispensed_today",
+        name="Grams Dispensed Today (Est.)",
+        native_unit_of_measurement=UnitOfMass.GRAMS,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        coord_fn=lambda _c, snap: snap.analytics.grams_dispensed_today,
+        icon="mdi:scale",
+    ),
+    FeederSensorDescription(
+        key="meals_today",
+        name="Meals Today",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        coord_fn=lambda _c, snap: snap.analytics.meals_today,
+        icon="mdi:silverware-fork-knife",
+    ),
+    FeederSensorDescription(
+        key="average_portion_weight",
+        name="Average Portion Weight",
+        native_unit_of_measurement=UnitOfMass.GRAMS,
+        state_class=SensorStateClass.MEASUREMENT,
+        coord_fn=lambda _c, snap: snap.analytics.average_portion_weight,
+        icon="mdi:scale-balance",
+    ),
+    FeederSensorDescription(
+        key="estimated_hopper_grams",
+        name="Estimated Hopper Remaining",
+        native_unit_of_measurement=UnitOfMass.GRAMS,
+        state_class=SensorStateClass.MEASUREMENT,
+        coord_fn=lambda _c, snap: snap.analytics.estimated_hopper_grams,
+        icon="mdi:silo-outline",
+    ),
+    FeederSensorDescription(
+        key="estimated_hopper_days",
+        name="Estimated Hopper Days Remaining",
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        state_class=SensorStateClass.MEASUREMENT,
+        coord_fn=lambda _c, snap: snap.analytics.estimated_hopper_days,
+        icon="mdi:calendar-clock-outline",
+    ),
+    FeederSensorDescription(
+        key="days_since_desiccant_replacement",
+        name="Days Since Desiccant Replacement (Tracker)",
+        native_unit_of_measurement=UnitOfTime.DAYS,
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:map-clock",
+        coord_fn=lambda _c, snap: snap.analytics.days_since_desiccant,
+        icon="mdi:water-alert",
+    ),
+    FeederSensorDescription(
+        key="days_since_calibration",
+        name="Days Since Scale Calibration",
+        native_unit_of_measurement=UnitOfTime.DAYS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda _c, snap: snap.analytics.days_since_calibration,
+        icon="mdi:scale-off",
+    ),
+    FeederSensorDescription(
+        key="transaction_state",
+        name="Dispense Transaction State",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, _snap: coord.transactions.current_state.value,
+        icon="mdi:state-machine",
+    ),
+    FeederSensorDescription(
+        key="last_command_result",
+        name="Last Command Result",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, _snap: (
+            coord.transactions.last_record.state
+            if coord.transactions.last_record
+            else "NONE"
+        ),
+        icon="mdi:check-circle-outline",
+    ),
+    FeederSensorDescription(
+        key="last_command_error",
+        name="Last Command Error",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, _snap: (
+            coord.transactions.last_record.error_message
+            if coord.transactions.last_record and coord.transactions.last_record.error_message
+            else "None"
+        ),
+        icon="mdi:alert-outline",
     ),
     FeederSensorDescription(
         key="response_time",
@@ -190,7 +256,7 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.MEASUREMENT,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.response_time_ms,
+        coord_fn=lambda _c, snap: snap.response_time_ms,
         icon="mdi:timer-outline",
     ),
     FeederSensorDescription(
@@ -198,24 +264,16 @@ SENSORS: tuple[FeederSensorDescription, ...] = (
         name="Last Seen",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.last_seen,
+        coord_fn=lambda _c, snap: snap.last_seen,
     ),
     FeederSensorDescription(
         key="firmware_version",
         name="Firmware Version",
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.device_info.firmware_version,
+        coord_fn=lambda _c, snap: snap.device_info.firmware_version,
         icon="mdi:chip",
     ),
-    FeederSensorDescription(
-        key="protocol_version",
-        name="MiIO Protocol Version",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.device_info.protocol_version,
-        icon="mdi:protocol",
-    ),
 )
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -225,9 +283,8 @@ async def async_setup_entry(
     coordinator: XiaomiFeederCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(FeederSensorEntity(coordinator, desc) for desc in SENSORS)
 
-
 class FeederSensorEntity(CoordinatorEntity[FeederSnapshot], SensorEntity):
-    """Read-Only sensor entity for Xiaomi Smart Pet Food Feeder 2."""
+    """Hardware or local-analytics sensor entity."""
 
     entity_description: FeederSensorDescription
     _attr_has_entity_name = True
@@ -239,8 +296,7 @@ class FeederSensorEntity(CoordinatorEntity[FeederSnapshot], SensorEntity):
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
-        uid_base = coordinator.entry.unique_id or coordinator.host
-        self._attr_unique_id = f"{uid_base}_{description.key}"
+        self._attr_unique_id = f"{coordinator.device_uid}_{description.key}"
         self._attr_device_info = coordinator.device_info
 
     @property
@@ -260,8 +316,8 @@ class FeederSensorEntity(CoordinatorEntity[FeederSnapshot], SensorEntity):
         snap = self.coordinator.data
         if snap is None:
             return None
-        if self.entity_description.value_fn is not None:
-            return self.entity_description.value_fn(snap)
+        if self.entity_description.coord_fn is not None:
+            return self.entity_description.coord_fn(self.coordinator, snap)
         if self.entity_description.prop is not None:
             val = snap.values.get(self.entity_description.prop)
             if isinstance(val, (dict, list)):
