@@ -2,7 +2,7 @@ from __future__ import annotations
 
 DOMAIN = "xiaomi_feeder_local"
 NAME = "Xiaomi Smart Pet Food Feeder 2 (Local)"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 MODEL_IV2001 = "xiaomi.feeder.iv2001"
 MIOT_URN_IV2001 = "urn:miot-spec-v2:device:pet-feeder:0000A06C:xiaomi-iv2001:2"
@@ -23,6 +23,7 @@ DEFAULT_GRAMS_PER_PORTION = 10.0
 DEFAULT_DAILY_PORTION_LIMIT = 6
 DEFAULT_DAILY_GRAM_LIMIT = 80
 DEFAULT_HOPPER_CAPACITY_GRAMS = 1500
+BOWL_OVERFLOW_GRAMS = 120
 
 STORAGE_JOURNAL_FILE = "xiaomi_feeder_local_journal.json"
 STORAGE_STATE_FILE = "xiaomi_feeder_local_state.json"
