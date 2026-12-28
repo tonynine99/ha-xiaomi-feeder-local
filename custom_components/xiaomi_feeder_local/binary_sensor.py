@@ -17,7 +17,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import (
     DOMAIN,
     PROP_BOWL_ERROR,
-    PROP_CUSTOM_SERVICE_FAULT,
     PROP_DEVICE_FAULT,
     PROP_DISPENSATION_ACTIVE,
     PROP_FOOD_HEAP,
@@ -27,14 +26,12 @@ from .const import (
 )
 from .coordinator import FeederSnapshot, XiaomiFeederCoordinator
 
-
 @dataclass(frozen=True, kw_only=True)
 class FeederBinarySensorDescription(BinarySensorEntityDescription):
-    """Describe a Read-Only feeder binary sensor."""
+    """Describe a hardware or safety binary sensor."""
 
     prop: tuple[int, int] | None = None
-    value_fn: Callable[[FeederSnapshot], bool | None] | None = None
-
+    coord_fn: Callable[[XiaomiFeederCoordinator, FeederSnapshot], bool | None] | None = None
 
 BINARY_SENSORS: tuple[FeederBinarySensorDescription, ...] = (
     FeederBinarySensorDescription(
@@ -78,28 +75,69 @@ BINARY_SENSORS: tuple[FeederBinarySensorDescription, ...] = (
         prop=PROP_LOW_INTAKE_ACTIVE,
     ),
     FeederBinarySensorDescription(
-        key="custom_service_fault",
-        name="Custom Service Fault",
-        prop=PROP_CUSTOM_SERVICE_FAULT,
+        key="refill_required",
+        name="Hopper Refill Required",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        coord_fn=lambda _coord, snap: snap.analytics.refill_required,
+    ),
+    FeederBinarySensorDescription(
+        key="bowl_overflow_warning",
+        name="Bowl Overflow Warning",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        coord_fn=lambda _coord, snap: snap.analytics.bowl_overflow_warning,
+    ),
+    FeederBinarySensorDescription(
+        key="transaction_pending",
+        name="Transaction In Progress",
+        device_class=BinarySensorDeviceClass.RUNNING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, _snap: coord.transactions.is_busy,
+    ),
+    FeederBinarySensorDescription(
+        key="unknown_transaction",
+        name="Unknown Transaction Latch",
         device_class=BinarySensorDeviceClass.PROBLEM,
         entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, _snap: coord.transactions.has_unknown_transaction,
+    ),
+    FeederBinarySensorDescription(
+        key="daily_limit_reached",
+        name="Daily Portion Limit Reached",
+        device_class=BinarySensorDeviceClass.SAFETY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda coord, snap: (
+            snap.analytics.portions_today >= coord.safety.config.daily_portion_limit
+        ),
     ),
     FeederBinarySensorDescription(
         key="power_loss_target_warning",
         name="Unsafe Target Measure Warning (PIID 7 >= 10)",
         device_class=BinarySensorDeviceClass.SAFETY,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.power_loss_target_warning,
+        coord_fn=lambda _coord, snap: snap.power_loss_target_warning,
+    ),
+    FeederBinarySensorDescription(
+        key="schedule_mismatch",
+        name="Schedule Mismatch Detected",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda _coord, snap: snap.analytics.schedule_mismatch_detected,
+    ),
+    FeederBinarySensorDescription(
+        key="maintenance_required",
+        name="Maintenance Required",
+        device_class=BinarySensorDeviceClass.PROBLEM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        coord_fn=lambda _coord, snap: snap.analytics.maintenance_required,
     ),
     FeederBinarySensorDescription(
         key="lan_connected",
         name="LAN Connected",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
-        value_fn=lambda snap: snap.last_seen is not None,
+        coord_fn=lambda _coord, snap: snap.last_seen is not None,
     ),
 )
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -111,9 +149,8 @@ async def async_setup_entry(
         FeederBinarySensorEntity(coordinator, desc) for desc in BINARY_SENSORS
     )
 
-
 class FeederBinarySensorEntity(CoordinatorEntity[FeederSnapshot], BinarySensorEntity):
-    """Read-Only binary sensor entity for Xiaomi Smart Pet Food Feeder 2."""
+    """Hardware or safety binary sensor entity."""
 
     entity_description: FeederBinarySensorDescription
     _attr_has_entity_name = True
@@ -125,8 +162,7 @@ class FeederBinarySensorEntity(CoordinatorEntity[FeederSnapshot], BinarySensorEn
     ) -> None:
         super().__init__(coordinator)
         self.entity_description = description
-        uid_base = coordinator.entry.unique_id or coordinator.host
-        self._attr_unique_id = f"{uid_base}_{description.key}"
+        self._attr_unique_id = f"{coordinator.device_uid}_{description.key}"
         self._attr_device_info = coordinator.device_info
 
     @property
@@ -144,8 +180,8 @@ class FeederBinarySensorEntity(CoordinatorEntity[FeederSnapshot], BinarySensorEn
         snap = self.coordinator.data
         if snap is None:
             return False if self.entity_description.key == "lan_connected" else None
-        if self.entity_description.value_fn is not None:
-            return self.entity_description.value_fn(snap)
+        if self.entity_description.coord_fn is not None:
+            return self.entity_description.coord_fn(self.coordinator, snap)
         if self.entity_description.prop is not None:
             raw = snap.values.get(self.entity_description.prop)
             if raw is None:
