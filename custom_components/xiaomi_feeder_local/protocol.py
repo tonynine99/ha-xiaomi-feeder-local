@@ -133,9 +133,9 @@ class XiaomiFeederLocalProtocol:
         return self.read_single_property_sync(siid, piid)
 
     def call_action_sync(
-        self, siid: int, aiid: int, params: list[Any]
+        self, siid: int, aiid: int, params: list[dict[str, Any]]
     ) -> dict[str, Any]:
-        """Call a MIoT action with explicit non-empty parameter validation."""
+        """Call a MIoT action with explicit parameter objects."""
         if (siid, aiid) == ACTION_PET_FOOD_OUT:
             raise FeederSafetyError(
                 "Direct call_action_sync forbidden for pet-food-out; use dispense_explicit_portions_sync"
@@ -159,7 +159,7 @@ class XiaomiFeederLocalProtocol:
     def dispense_explicit_portions_sync(
         self, portions: int, max_allowed_portions: int = MAX_COMMISSIONING_PORTIONS
     ) -> dict[str, Any]:
-        """Execute SIID 2 / AIID 1 with strictly validated explicit integer portion count."""
+        """Execute SIID 2 / AIID 1 with strictly validated MIoT parameter object [{'piid': 8, 'value': portions}]."""
         if isinstance(portions, bool) or not isinstance(portions, int):
             raise FeederSafetyError(f"Portions must be exact integer, got {type(portions).__name__}")
         if portions < 1 or portions > max_allowed_portions:
@@ -168,9 +168,7 @@ class XiaomiFeederLocalProtocol:
             )
 
         siid, aiid = ACTION_PET_FOOD_OUT
-        explicit_in = [int(portions)]
-        if len(explicit_in) != 1 or explicit_in[0] != portions:
-            raise FeederSafetyError("Invalid explicit parameter array for pet-food-out")
+        explicit_in = [{"piid": 8, "value": int(portions)}]
 
         try:
             resp = self._device.send(
@@ -252,4 +250,3 @@ class XiaomiFeederLocalProtocol:
             response_time_ms=elapsed_ms,
             device_info=dev_info,
         )
-
