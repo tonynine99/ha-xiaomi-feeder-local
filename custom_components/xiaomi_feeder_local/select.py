@@ -25,10 +25,32 @@ async def async_setup_entry(
     coordinator: XiaomiFeederCoordinator = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
         [
+            FeederPortionsSelect(coordinator),
             FeederDisplayModeSelect(coordinator),
             FeederUnitSelect(coordinator),
         ]
     )
+
+class FeederPortionsSelect(CoordinatorEntity[FeederSnapshot], SelectEntity):
+    """Dropdown selector (1..5) for safe repeated 1-portion dispensing."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Portions to Dispense"
+    _attr_icon = "mdi:numeric-1-box-multiple-outline"
+    _attr_options = ["1", "2", "3", "4", "5"]
+
+    def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{coordinator.device_uid}_selected_portions"
+        self._attr_device_info = coordinator.device_info
+
+    @property
+    def current_option(self) -> str:
+        return str(self.coordinator.selected_portions)
+
+    async def async_select_option(self, option: str) -> None:
+        self.coordinator.selected_portions = int(option)
+        self.async_write_ha_state()
 
 class FeederDisplayModeSelect(CoordinatorEntity[FeederSnapshot], SelectEntity):
     """Select screen display mode on the feeder (SIID 5 / PIID 18)."""
