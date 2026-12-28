@@ -10,7 +10,6 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import DOMAIN
 from .coordinator import FeederSnapshot, XiaomiFeederCoordinator
 
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -20,6 +19,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             FeederDispenseOneButton(coordinator),
+            FeederDispenseSelectedButton(coordinator),
             FeederRefillHopperButton(coordinator),
             FeederRefreshButton(coordinator),
             FeederAcknowledgeUnknownButton(coordinator),
@@ -28,7 +28,6 @@ async def async_setup_entry(
             FeederClearScheduleButton(coordinator),
         ]
     )
-
 
 class _BaseFeederButton(CoordinatorEntity[FeederSnapshot], ButtonEntity):
     _attr_has_entity_name = True
@@ -42,7 +41,6 @@ class _BaseFeederButton(CoordinatorEntity[FeederSnapshot], ButtonEntity):
         self._attr_icon = icon
         self._attr_device_info = coordinator.device_info
 
-
 class FeederDispenseOneButton(_BaseFeederButton):
     """Guarded button that strictly requests 1 explicit portion through the transaction manager."""
 
@@ -52,6 +50,19 @@ class FeederDispenseOneButton(_BaseFeederButton):
     async def async_press(self) -> None:
         await self.coordinator.async_dispense_portions(1)
 
+class FeederDispenseSelectedButton(_BaseFeederButton):
+    """Safely repeats the proven 1-portion cycle N times based on Portions to Dispense."""
+
+    def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            "feed_selected_portions",
+            "Feed Selected Portions",
+            "mdi:food-drumstick-outline",
+        )
+
+    async def async_press(self) -> None:
+        await self.coordinator.async_dispense_selected_portions()
 
 class FeederRefillHopperButton(_BaseFeederButton):
     """Reset estimated hopper remaining grams to full configured hopper capacity."""
@@ -63,7 +74,6 @@ class FeederRefillHopperButton(_BaseFeederButton):
     async def async_press(self) -> None:
         await self.coordinator.async_refill_hopper_full()
 
-
 class FeederRefreshButton(_BaseFeederButton):
     def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
         super().__init__(coordinator, "refresh", "Refresh Status", "mdi:refresh")
@@ -71,7 +81,6 @@ class FeederRefreshButton(_BaseFeederButton):
 
     async def async_press(self) -> None:
         await self.coordinator.async_request_refresh()
-
 
 class FeederAcknowledgeUnknownButton(_BaseFeederButton):
     def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
@@ -87,7 +96,6 @@ class FeederAcknowledgeUnknownButton(_BaseFeederButton):
         await self.coordinator.transactions.async_acknowledge_unknown()
         await self.coordinator.async_request_refresh()
 
-
 class FeederResetDesiccantButton(_BaseFeederButton):
     def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
         super().__init__(
@@ -101,7 +109,6 @@ class FeederResetDesiccantButton(_BaseFeederButton):
     async def async_press(self) -> None:
         await self.coordinator.async_reset_desiccant_tracker()
 
-
 class FeederCalibrateScaleButton(_BaseFeederButton):
     def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
         super().__init__(
@@ -114,7 +121,6 @@ class FeederCalibrateScaleButton(_BaseFeederButton):
 
     async def async_press(self) -> None:
         await self.coordinator.async_calibrate_scale(confirm_empty_bowl=True)
-
 
 class FeederClearScheduleButton(_BaseFeederButton):
     def __init__(self, coordinator: XiaomiFeederCoordinator) -> None:
