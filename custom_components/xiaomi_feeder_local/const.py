@@ -2,7 +2,7 @@ from __future__ import annotations
 
 DOMAIN = "xiaomi_feeder_local"
 NAME = "Xiaomi Smart Pet Food Feeder 2 (Local)"
-VERSION = "0.1.0"
+VERSION = "0.2.0"
 
 MODEL_IV2001 = "xiaomi.feeder.iv2001"
 MIOT_URN_IV2001 = "urn:miot-spec-v2:device:pet-feeder:0000A06C:xiaomi-iv2001:2"
@@ -18,6 +18,11 @@ UDP_BATCH_SIZE = 8
 SAFE_DEFAULT_PORTIONS = 1
 MAX_COMMISSIONING_PORTIONS = 1
 POWER_LOSS_UNSAFE_DEFAULT = 10
+MIN_UPTIME_AFTER_REBOOT_SEC = 60
+DEFAULT_GRAMS_PER_PORTION = 10.0
+DEFAULT_DAILY_PORTION_LIMIT = 6
+DEFAULT_DAILY_GRAM_LIMIT = 80
+DEFAULT_HOPPER_CAPACITY_GRAMS = 1500
 
 STORAGE_JOURNAL_FILE = "xiaomi_feeder_local_journal.json"
 STORAGE_STATE_FILE = "xiaomi_feeder_local_state.json"
@@ -83,10 +88,22 @@ PROP_DST_MODE: tuple[int, int] = (5, 19)
 PROP_DESICCANT_REMAINING: tuple[int, int] = (6, 1)
 PROP_DESICCANT_DAYS: tuple[int, int] = (6, 2)
 
-# Actions (stored for protocol validation; never called during Read-Only GATE A/B)
+# Actions
 ACTION_PET_FOOD_OUT: tuple[int, int] = (2, 1)
 ACTION_CALIBRATE_SCALE: tuple[int, int] = (2, 2)
 ACTION_RESET_DESICCANT: tuple[int, int] = (6, 1)
+
+# Confirmed unsupported properties on firmware 2.2.3_0027 (-4001)
+KNOWN_UNSUPPORTED_PROPS: set[tuple[int, int]] = {
+    (2, 8),
+    (2, 16),
+    (2, 17),
+    (2, 21),
+    (2, 24),
+    (2, 25),
+    (2, 27),
+    (5, 9),
+}
 
 ALL_PROBE_PROPERTIES: list[tuple[int, int]] = [
     PROP_DEVICE_FAULT,
