@@ -217,23 +217,13 @@ class FeedingTransactionManager:
                 state=TransactionState.PREPARE,
                 previous_bowl_weight=prev_weight,
                 target_measure_before=prev_target,
+                target_measure_after=prev_target,
             )
             self.records.append(record)
             self.current_state = TransactionState.PREPARE
             await self._hass.async_add_executor_job(self._save_journal_atomic_sync)
 
             try:
-                if prev_target is None or prev_target != self._safety.config.safe_target_portions:
-                    verified_target = await self._hass.async_add_executor_job(
-                        self._protocol.set_property_with_readback_sync,
-                        PROP_TARGET_PORTIONS[0],
-                        PROP_TARGET_PORTIONS[1],
-                        self._safety.config.safe_target_portions,
-                    )
-                    record.target_measure_after = int(verified_target)
-                else:
-                    record.target_measure_after = prev_target
-
                 record.state = TransactionState.SEND_ONCE
                 self.current_state = TransactionState.SEND_ONCE
                 await self._hass.async_add_executor_job(self._save_journal_atomic_sync)
