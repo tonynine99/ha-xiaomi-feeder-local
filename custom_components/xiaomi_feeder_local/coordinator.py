@@ -21,6 +21,7 @@ from .const import (
     DOMAIN,
     MIOT_URN_IV2001,
     MODEL_IV2001,
+    PROP_BOWL_ERROR,
     PROP_BOWL_WEIGHT,
     PROP_HARDWARE_SCHEDULE,
     PROP_TARGET_PORTIONS,
@@ -44,6 +45,7 @@ from .transaction import FeedingTransactionManager, FeedingTransactionRecord
 
 _LOGGER = logging.getLogger(__name__)
 
+
 @dataclass
 class FeederSnapshot:
     """Unified snapshot of hardware properties, safety state, and local analytics."""
@@ -58,6 +60,7 @@ class FeederSnapshot:
         default_factory=lambda: ParsedHardwareSchedule(0, [], "")
     )
     analytics: DailyAnalyticsSnapshot = field(default_factory=DailyAnalyticsSnapshot)
+
 
 class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
     """Coordinator for Xiaomi Smart Pet Food Feeder 2 (LAN-only, safety-first)."""
@@ -136,9 +139,17 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
         parsed_sched = parse_hardware_schedule(
             str(raw_sched) if raw_sched is not None else None
         )
+
+        raw_bowl_w = poll_res.values.get(PROP_BOWL_WEIGHT)
+        bowl_w = int(raw_bowl_w) if raw_bowl_w is not None else None
+        raw_bowl_err = poll_res.values.get(PROP_BOWL_ERROR)
+        bowl_err = bool(int(raw_bowl_err) if isinstance(raw_bowl_err, int) else raw_bowl_err)
+
         daily_stats = self.analytics.compute_daily_snapshot(
             records=self.transactions.records,
             current_hw_schedule=parsed_sched.raw_value,
+            bowl_weight=bowl_w,
+            bowl_error=bowl_err,
         )
 
         return FeederSnapshot(
@@ -206,6 +217,10 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
     async def async_reset_desiccant_tracker(self) -> None:
         self.analytics.state.desiccant_replacement_iso = datetime.now(timezone.utc).isoformat()
         await self.hass.async_add_executor_job(self.analytics.save_state_sync)
+        await self.async_request_refresh()
+
+    async def async_refill_hopper_full(self) -> None:
+        await self.hass.async_add_executor_job(self.analytics.refill_hopper_full)
         await self.async_request_refresh()
 
     async def async_write_hardware_schedule(
