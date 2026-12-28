@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 import logging
@@ -45,7 +46,6 @@ from .transaction import FeedingTransactionManager, FeedingTransactionRecord
 
 _LOGGER = logging.getLogger(__name__)
 
-
 @dataclass
 class FeederSnapshot:
     """Unified snapshot of hardware properties, safety state, and local analytics."""
@@ -61,7 +61,6 @@ class FeederSnapshot:
     )
     analytics: DailyAnalyticsSnapshot = field(default_factory=DailyAnalyticsSnapshot)
 
-
 class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
     """Coordinator for Xiaomi Smart Pet Food Feeder 2 (LAN-only, safety-first)."""
 
@@ -72,6 +71,7 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
         self.token: str = str(opts[CONF_TOKEN]).strip()
         self.device_name: str = str(opts.get(CONF_NAME) or DEFAULT_NAME)
         self.device_uid: str = str(entry.unique_id or self.host)
+        self.selected_portions: int = 1
 
         self.protocol = XiaomiFeederLocalProtocol(host=self.host, token=self.token)
         self.analytics = FeederAnalyticsEngine(hass=hass, device_id=self.device_uid)
@@ -100,7 +100,6 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
             name=f"{DOMAIN}_{self.host}",
             update_interval=timedelta(seconds=DEFAULT_POLL_INTERVAL),
         )
-
     @property
     def device_info(self) -> DeviceInfo:
         fw = self.data.device_info.firmware_version if self.data else None
@@ -199,6 +198,18 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
         except Exception as err:
             await self.async_request_refresh()
             raise HomeAssistantError(f"Dispense error: {err}") from err
+
+    async def async_dispense_selected_portions(self) -> None:
+        """Repeat the proven 1-portion dispense cycle N times sequentially."""
+        count = max(1, min(5, int(self.selected_portions)))
+        if count > self.safety.config.max_single_portions:
+            raise HomeAssistantError(
+                f"Blocked: selected {count} portion(s) exceeds Max Single Feed Limit ({self.safety.config.max_single_portions})."
+            )
+        for step in range(count):
+            await self.async_dispense_portions(1)
+            if step < count - 1:
+                await asyncio.sleep(4.0)
 
     async def async_calibrate_scale(self, confirm_empty_bowl: bool) -> None:
         if not confirm_empty_bowl:
