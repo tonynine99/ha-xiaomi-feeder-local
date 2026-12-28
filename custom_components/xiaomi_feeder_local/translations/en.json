@@ -1,0 +1,42 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Xiaomi Smart Pet Food Feeder 2 (LAN Only)",
+        "description": "Enter the local IP address and 32-character device token. No Xiaomi Cloud is used.",
+        "data": {
+          "host": "Local IP Address",
+          "token": "32-Character Device Token",
+          "name": "Device Name"
+        }
+      }
+    },
+    "error": {
+      "invalid_token_format": "Token must be exactly 32 hexadecimal characters.",
+      "invalid_auth": "Feeder rejected the 32-character local token.",
+      "cannot_connect": "Cannot reach feeder over LAN. Check IP address and firewall/VLAN.",
+      "unknown": "Unexpected communication error."
+    },
+    "abort": {
+      "already_configured": "This feeder is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Feeder LAN Settings",
+        "data": {
+          "host": "Local IP Address",
+          "token": "32-Character Device Token",
+          "name": "Device Name"
+        }
+      }
+    },
+    "error": {
+      "invalid_token_format": "Token must be exactly 32 hexadecimal characters.",
+      "invalid_auth": "Feeder rejected the 32-character local token.",
+      "cannot_connect": "Cannot reach feeder over LAN.",
+      "unknown": "Unexpected communication error."
+    }
+  }
+}
