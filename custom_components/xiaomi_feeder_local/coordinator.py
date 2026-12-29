@@ -107,7 +107,7 @@ class XiaomiFeederCoordinator(DataUpdateCoordinator[FeederSnapshot]):
             identifiers={(DOMAIN, self.device_uid)},
             name=self.device_name,
             manufacturer="Xiaomi",
-            model=f"Smart Pet Food Feeder 2 ({MODEL_IV2001})",
+            model=f"Smart Pet Food Feeder 2 ({MODEL_IV2001}) • Local by TN9",
             sw_version=fw or MIOT_URN_IV2001,
             configuration_url="https://github.com",
         )
