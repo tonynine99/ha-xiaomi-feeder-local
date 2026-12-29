@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
+import struct
+import zlib
+
 import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntry
@@ -21,6 +25,75 @@ PLATFORMS: list[Platform] = [
     Platform.BUTTON,
 ]
 
+def _render_feeder_icon_png(size: int) -> bytes:
+    """Render a clean, trademark-free minimalist smart feeder icon PNG."""
+    raw_rows = bytearray()
+    cx = size / 2.0
+    pad = size * 0.10
+    r_outer = size * 0.22
+
+    for y in range(size):
+        raw_rows.append(0)
+        ny = y / size
+        for x in range(size):
+            nx = x / size
+            # Rounded dark slate badge background
+            dx = max(0.0, abs(x - cx) - (cx - pad - r_outer))
+            dy = max(0.0, abs(y - cx) - (cx - pad - r_outer))
+            dist = (dx * dx + dy * dy) ** 0.5
+            if dist > r_outer:
+                raw_rows.extend((0, 0, 0, 0))
+                continue
+
+            r, g, b, a = 32, 36, 44, 255
+            # Subtle warm border
+            if dist > r_outer - max(2.0, size * 0.012):
+                r, g, b = 74, 82, 96
+
+            # Hopper body (upper rounded white/silver silhouette)
+            if 0.30 <= nx <= 0.70 and 0.19 <= ny <= 0.62:
+                r, g, b = 238, 241, 246
+                # Top lid line
+                if 0.25 <= ny <= 0.27:
+                    r, g, b = 175, 184, 198
+                # Amber/gold level window
+                if 0.45 <= nx <= 0.55 and 0.34 <= ny <= 0.52:
+                    r, g, b = 236, 168, 72
+
+            # Dispense chute & feeding bowl tray (lower silhouette)
+            if 0.24 <= nx <= 0.76 and 0.65 <= ny <= 0.78:
+                r, g, b = 214, 220, 230
+                if 0.65 <= ny <= 0.68:
+                    r, g, b = 236, 168, 72
+
+            raw_rows.extend((r, g, b, a))
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + tag
+            + data
+            + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+        )
+
+    ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + _chunk(b"IHDR", ihdr)
+        + _chunk(b"IDAT", zlib.compress(bytes(raw_rows), level=6))
+        + _chunk(b"IEND", b"")
+    )
+
+def _ensure_brand_icons_sync() -> None:
+    """Ensure local brand/icon.png and brand/icon@2x.png exist for Home Assistant UI."""
+    brand_dir = Path(__file__).resolve().parent / "brand"
+    brand_dir.mkdir(parents=True, exist_ok=True)
+    icon_1x = brand_dir / "icon.png"
+    icon_2x = brand_dir / "icon@2x.png"
+    if not icon_1x.exists():
+        icon_1x.write_bytes(_render_feeder_icon_png(256))
+    if not icon_2x.exists():
+        icon_2x.write_bytes(_render_feeder_icon_png(512))
 def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> XiaomiFeederCoordinator:
     entries = hass.data.get(DOMAIN, {})
     if not entries:
@@ -32,6 +105,7 @@ def _get_coordinator(hass: HomeAssistant, call: ServiceCall) -> XiaomiFeederCoor
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Xiaomi Smart Pet Food Feeder 2 (Local) from a config entry."""
+    await hass.async_add_executor_job(_ensure_brand_icons_sync)
     coordinator = XiaomiFeederCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
